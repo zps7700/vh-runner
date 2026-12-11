@@ -27,9 +27,11 @@ jobs:
         run: python -m pip install -q -r requirements.txt
 
       - name: restore accounts
+        env:
+          ACCOUNTS_JSON: ${{ secrets.ACCOUNTS_JSON }}
         run: |
           mkdir -p data
-          printf '%s' "${{ secrets.ACCOUNTS_JSON }}" > data/accounts.jsonl
+          printf '%s' "$ACCOUNTS_JSON" > data/accounts.jsonl
           wc -l data/accounts.jsonl
 
       - name: run slice

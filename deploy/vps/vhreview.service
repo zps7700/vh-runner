@@ -1,0 +1,11 @@
+[Unit]
+Description=VibeHub post one realistic review (uses account pool)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/vhfarm
+Environment=PYTHONIOENCODING=utf-8
+ExecStart=/opt/vhfarm/venv/bin/python /opt/vhfarm/post_reviews.py --count 1
+Nice=10

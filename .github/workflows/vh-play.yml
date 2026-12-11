@@ -1,0 +1,31 @@
+name: vh-play
+
+on:
+  schedule:
+    - cron: "23 */3 * * *"   # 每 3 小时补 1 局真时长（4~7 分钟）
+  workflow_dispatch:
+
+concurrency:
+  group: vh-play
+  cancel-in-progress: false
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -q requests curl_cffi
+      - name: Random skip / pre-delay
+        run: |
+          if [ $((RANDOM % 100)) -lt 20 ]; then echo "skip this tick"; exit 0; fi
+          sleep $((RANDOM % 600))
+      - name: Play one round
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          echo "one play, hold 120~300s"
+          python farm_traffic.py --views 1 --plays 1 --hours 0.25

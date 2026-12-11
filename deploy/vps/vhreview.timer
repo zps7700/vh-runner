@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily VibeHub review job
+
+[Timer]
+# 每天 20:40 左右发一条（带 1.5 小时随机漂移，不会天天卡同一个点）
+OnCalendar=*-*-* 20:40:00
+RandomizedDelaySec=5400
+Persistent=true
+Unit=vhreview.service
+
+[Install]
+WantedBy=timers.target

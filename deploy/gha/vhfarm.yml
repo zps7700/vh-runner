@@ -1,0 +1,43 @@
+name: vh-traffic
+
+# 放到仓库 .github/workflows/vhfarm.yml
+# 公开仓库不消耗私有配额；每次运行约 20~25 分钟，跑完就退出，不需要你的电脑开着。
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # 每 30 分钟一次（GitHub 本身会有几分钟抖动，正好当随机延迟）
+  workflow_dispatch:
+
+concurrency:
+  group: vh-traffic
+  cancel-in-progress: false
+
+jobs:
+  traffic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: |
+          python -m pip install -q -U pip
+          python -m pip install -q requests curl_cffi
+
+      - name: Random pre-delay
+        run: |
+          d=$((RANDOM % 420))
+          echo "sleep ${d}s"
+          sleep $d
+
+      - name: Run traffic (random volume)
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          v=$((RANDOM % 3))          # 0~2 次访问
+          if [ $((RANDOM % 100)) -lt 28 ]; then p=1; else p=0; fi   # 约 28% 概率补一局
+          echo "views=$v plays=$p"
+          python farm_traffic.py --views $v --plays $p --hours 0.35

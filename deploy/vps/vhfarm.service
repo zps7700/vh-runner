@@ -1,0 +1,19 @@
+[Unit]
+Description=VibeHub traffic gardener (views / plays / duration)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/vhfarm
+Environment=PYTHONIOENCODING=utf-8
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/vhfarm/venv/bin/python /opt/vhfarm/farm_traffic.py --loop
+Restart=always
+RestartSec=180
+Nice=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+[Unit]
+Description=VibeHub account pool top-up (2 fresh accounts)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/vhfarm
+Environment=PYTHONIOENCODING=utf-8
+ExecStart=/opt/vhfarm/venv/bin/python /opt/vhfarm/make_accounts.py --count 2
+Nice=10

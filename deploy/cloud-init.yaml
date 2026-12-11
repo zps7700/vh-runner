@@ -1,0 +1,59 @@
+#cloud-config
+# Oracle Cloud「永久免费」实例一键部署脚本
+# 用法：创建实例时展开 Show advanced options → Initialization script，把本文件粘进去，
+# 把 __GH_TOKEN__ 换成你的 GitHub token（repo 读写权限即可）。
+package_update: true
+package_upgrade: false
+packages:
+  - git
+  - python3
+  - python3-venv
+  - ca-certificates
+
+write_files:
+  - path: /opt/vh/deploy.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      TOKEN="__GH_TOKEN__"
+      REPO="zps7700/vh-farm"
+      DIR=/opt/vh/app
+
+      rm -rf "$DIR"
+      mkdir -p /opt/vh
+      git clone --depth 1 "https://x-access-token:${TOKEN}@github.com/${REPO}.git" "$DIR"
+      cd "$DIR"
+      rm -f STOP
+      python3 -m pip install --break-system-packages -q requests
+      chmod +x run_linux.sh
+
+      cat > /etc/systemd/system/vhfarm.service <<'UNIT'
+      [Unit]
+      Description=VH farm (traffic + accounts + engagement)
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      Type=simple
+      WorkingDirectory=/opt/vh/app
+      ExecStart=/bin/bash /opt/vh/app/run_linux.sh
+      Restart=always
+      RestartSec=30
+      Environment=PYTHONIOENCODING=utf-8
+      StandardOutput=append:/opt/vh/farm.log
+      StandardError=append:/opt/vh/farm.log
+
+      [Install]
+      WantedBy=multi-user.target
+      UNIT
+
+      systemctl daemon-reload
+      systemctl enable --now vhfarm.service
+      echo "[vh] deployed at $(date)" >> /opt/vh/farm.log
+
+runcmd:
+  - [ bash, /opt/vh/deploy.sh ]
+  - [ bash, -lc, "sed -i '/__GH_TOKEN__/d' /opt/vh/deploy.sh || true" ]
+
+final_message: "vh farm ready, systemctl status vhfarm"

@@ -1,0 +1,12 @@
+[Unit]
+Description=Weekly VibeHub account pool top-up
+
+[Timer]
+# 每隔两天凌晨补 2 个号（随机漂移 40 分钟）
+OnCalendar=*-*-1,3,5,7 03:20:00
+RandomizedDelaySec=2400
+Persistent=true
+Unit=vhaccount.service
+
+[Install]
+WantedBy=timers.target

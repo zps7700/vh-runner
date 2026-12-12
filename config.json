@@ -5,9 +5,9 @@
   "title": "濂惰洐绐佸嚮",
   "daily": {
     "views": 700,
-    "plays": 300,
-    "reviews": 2,
-    "likes": 1
+    "plays": 400,
+    "reviews": 1,
+    "likes": 3
   },
   "view": {
     "concurrency": 2,

@@ -220,6 +220,22 @@ def act_favorite(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
         return False
 
 
+def ensure_liked(http: Http, wid: str, tries: int = 3) -> bool:
+    """/vote 是开关：返回 value=0 说明刚把赞取消，再点一次补上。"""
+    for _ in range(tries):
+        r = http.post(f"/api/works/{wid}/vote", json_body={"value": 1})
+        try:
+            j = r.json()
+        except Exception:
+            j = {}
+        val = j.get("value")
+        log(f"  点赞 -> {r.status_code} value={val} likes={j.get('likes')}")
+        if r.status_code == 200 and val == 1:
+            return True
+        time.sleep(2)
+    return False
+
+
 def act_like(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
     """只点赞不留言——真实站点上点赞永远比评论多。"""
     if acc.get("liked"):
@@ -235,12 +251,9 @@ def act_like(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
         if dry:
             log(f"[dry] {acc['name']} 只点赞")
             return True
-        r = http.post(f"/api/works/{cfg['work_id']}/vote", json_body={"value": 1})
-        j = json_of(r)
-        val = j.get("value")
-        log(f"点赞 -> {r.status_code} value={val} likes={j.get('likes')} ({acc['name']})")
-        logbook.write(kind="like", status=r.status_code, counted=val,
-                      total=j.get("likes"), note=acc["name"])
+        ok = ensure_liked(http, cfg["work_id"])
+        logbook.write(kind="like", status=200 if ok else 0, counted=1 if ok else 0,
+                      total="", note=acc["name"])
         # 顺手给热评点个赞：真实用户点赞作品的同时也会点评论
         if random.random() < 0.6:
             try:
@@ -252,8 +265,8 @@ def act_like(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
                     time.sleep(random.uniform(3, 12))
             except Exception as e:
                 log(f"  评论点赞跳过：{e}")
-        acc["liked"] = bool(r.status_code == 200 and val)
-        return r.status_code == 200
+        acc["liked"] = ok
+        return ok
     except Exception as e:
         log(f"点赞失败: {e}")
         return False

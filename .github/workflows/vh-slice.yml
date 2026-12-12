@@ -39,6 +39,41 @@ jobs:
           restore-keys: |
             vhstate4-
 
+      - name: restore accounts from maker
+        uses: actions/cache/restore@v4
+        with:
+          path: acct
+          key: vhacct-${{ github.run_id }}
+          restore-keys: |
+            vhacct-
+
+      - name: merge maker accounts
+        run: |
+          python - <<'PY'
+          import glob, json, os
+          os.makedirs('data', exist_ok=True)
+          p = 'data/accounts.jsonl'
+          cur = {}
+          if os.path.exists(p):
+              for l in open(p, encoding='utf-8'):
+                  if l.strip():
+                      r = json.loads(l)
+                      cur[r['email']] = r
+          added = 0
+          for f in glob.glob('acct/*.jsonl'):
+              for l in open(f, encoding='utf-8'):
+                  if not l.strip():
+                      continue
+                  r = json.loads(l)
+                  if r['email'] not in cur:
+                      cur[r['email']] = r
+                      added += 1
+          with open(p, 'w', encoding='utf-8') as w:
+              for r in cur.values():
+                  w.write(json.dumps(r, ensure_ascii=False) + '\n')
+          print('accounts total', len(cur), 'added from maker', added)
+          PY
+
       - name: merge seed accounts
         env:
           ACCOUNTS_JSON: ${{ secrets.ACCOUNTS_JSON }}

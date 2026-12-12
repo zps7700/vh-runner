@@ -33,22 +33,48 @@ jobs:
           path: |
             data/accounts.jsonl
             data/used_reviews.json
+            data/commented.json
+            data/counter.json
           key: vhstate-${{ github.run_id }}
           restore-keys: |
             vhstate-
 
-      - name: seed accounts if missing
+      - name: merge seed accounts
         env:
           ACCOUNTS_JSON: ${{ secrets.ACCOUNTS_JSON }}
         run: |
           mkdir -p data
-          if [ ! -s data/accounts.jsonl ]; then
-            printf '%s' "$ACCOUNTS_JSON" > data/accounts.jsonl
-          fi
+          printf '%s' "$ACCOUNTS_JSON" > /tmp/seed.jsonl
+          python - <<'PY'
+          import json, os
+          seed = [l for l in open('/tmp/seed.jsonl', encoding='utf-8') if l.strip()]
+          cur = set()
+          if os.path.exists('data/accounts.jsonl'):
+              for l in open('data/accounts.jsonl', encoding='utf-8'):
+                  try:
+                      cur.add(json.loads(l).get('email'))
+                  except Exception:
+                      pass
+          added = 0
+          with open('data/accounts.jsonl', 'a', encoding='utf-8') as w:
+              for l in seed:
+                  try:
+                      e = json.loads(l).get('email')
+                  except Exception:
+                      continue
+                  if e and e not in cur:
+                      w.write(l if l.endswith('\n') else l + '\n')
+                      cur.add(e)
+                      added += 1
+          print('accounts added:', added)
+          PY
           wc -l data/accounts.jsonl
 
       - name: sync used reviews
         run: python sync_used.py || true
+
+      - name: sync commented accounts
+        run: python sync_commented.py || true
 
       - name: chain slices
         env:

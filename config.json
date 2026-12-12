@@ -6,8 +6,8 @@
   "daily": {
     "views": 700,
     "plays": 300,
-    "reviews": 3,
-    "likes": 14
+    "reviews": 2,
+    "likes": 1
   },
   "view": {
     "concurrency": 2,

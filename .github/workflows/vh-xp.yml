@@ -1,0 +1,73 @@
+name: vh-xp
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: vh-xp
+  cancel-in-progress: false
+
+jobs:
+  xp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: deps
+        run: pip install curl_cffi requests
+
+      - name: restore maker accounts
+        uses: actions/cache@v4
+        with:
+          path: acct
+          key: vhacct-${{ github.run_id }}
+          restore-keys: |
+            vhacct-
+
+      - name: merge accounts
+        run: |
+          mkdir -p data
+          touch data/accounts.jsonl
+          python - <<'PY'
+          import json, os
+          seen = set(); rows = []
+          for p in ("data/accounts.jsonl", "acct/accounts.jsonl"):
+              if not os.path.exists(p):
+                  continue
+              for line in open(p, encoding="utf-8"):
+                  line = line.strip()
+                  if not line:
+                      continue
+                  try:
+                      e = json.loads(line)
+                  except Exception:
+                      continue
+                  k = e.get("email") or e.get("name")
+                  if k and k not in seen:
+                      seen.add(k); rows.append(e)
+          with open("data/accounts.jsonl", "w", encoding="utf-8") as f:
+              for r in rows:
+                  f.write(json.dumps(r, ensure_ascii=False) + "\n")
+          print("accounts:", len(rows))
+          PY
+          wc -l data/accounts.jsonl
+
+      - name: set avatars
+        run: python set_avatars_online.py --reshuffle || true
+
+      - name: play others for xp
+        run: python play_others.py || true
+
+      - name: save state
+        uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: data
+          key: vhstate3-${{ github.run_id }}

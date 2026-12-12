@@ -70,6 +70,9 @@ jobs:
       - name: follow creator
         run: python follow_all.py || true
 
+      - name: rename accounts
+        run: python rename_names.py || true
+
       - name: save accounts back
         uses: actions/cache/save@v4
         if: always()

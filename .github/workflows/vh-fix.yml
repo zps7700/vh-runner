@@ -62,7 +62,7 @@ jobs:
           wc -l data/accounts.jsonl
 
       - name: fill likes
-        run: python fix_likes_now.py || true
+        run: python fix_likes2.py || true
 
       - name: set online avatars
         run: python set_avatars_online.py --reshuffle || true

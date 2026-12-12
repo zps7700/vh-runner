@@ -46,8 +46,20 @@ def play_real(http: Http, cfg: dict, seconds: int) -> bool:
     return r.status_code == 200
 
 
+def commented_names() -> set:
+    try:
+        j = json.load(open(os.path.join("data", "commented.json"), encoding="utf-8"))
+        return set(j.get("names", []))
+    except Exception:
+        return set()
+
+
 def one_pass(cfg: dict, logbook: CsvLog) -> int:
-    rows = load_accounts()
+    mine = commented_names()
+    rows = [r for r in load_accounts() if r.get("name") in mine]
+    if not rows:
+        log("还没有发过评论的账号，本轮不养号")
+        return 0
     done = 0
     for acc in rows:
         if os.path.exists(STOP):

@@ -13,10 +13,11 @@ DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 def main() -> None:
     cfg = load_config()
     plan_path = os.path.join(DATA, "rename_plan.json")
-    if not os.path.exists(plan_path):
-        log("没有改名计划")
-        return
-    plan = json.load(open(plan_path, encoding="utf-8"))
+    if os.path.exists(plan_path):
+        plan = json.load(open(plan_path, encoding="utf-8"))
+    else:
+        plan = {"奶家军老六": "巷口摸鱼的"}
+        log("用内置改名计划")
     rows = load_accounts()
     changed = 0
     for r in rows:

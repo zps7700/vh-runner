@@ -67,6 +67,20 @@ jobs:
               print(r["name"], "avatar", bool(r.get("avatar")), "cookie", len(r.get("cookies") or {}))
           PY
 
+      - name: publish accounts for slices
+        if: always()
+        run: |
+          mkdir -p acct
+          cp data/accounts.jsonl acct/accounts.jsonl
+          wc -l acct/accounts.jsonl
+
+      - name: save accounts cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: acct
+          key: vhacct-${{ github.run_id }}
+
       - name: save state
         if: always()
         uses: actions/cache/save@v4

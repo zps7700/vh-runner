@@ -63,24 +63,33 @@ def left(kind: str, cap: int) -> int:
         return max(0, cap - _read_counter().get(kind, 0))
 
 
-def like_cap(cfg: dict) -> int:
-    """点赞额度按天递减，最后停在稳态值；评论固定 1 条。"""
+def daily_caps(cfg: dict) -> tuple[int, int, int, int]:
+    """当天的 (访问, 游玩, 评论, 点赞) 上限；daily_plan 按天递减，末尾值长期稳态。"""
     daily = cfg.get("daily", {})
-    start = int(daily.get("likes", 1))
-    plan = cfg.get("likes_decay", {})
+    fallback = (
+        int(daily.get("views", 500)),
+        int(daily.get("plays", 150)),
+        int(daily.get("reviews", 1)),
+        int(daily.get("likes", 1)),
+    )
+    plan = cfg.get("daily_plan") or {}
     seq = plan.get("plan") or []
     if not seq:
-        return start
+        return fallback
     from datetime import date
 
     try:
         y, m, d = [int(x) for x in str(plan.get("from", "2026-12-12")).split("-")]
-        day0 = date(y, m, d)
-        idx = (date.today() - day0).days
+        idx = (date.today() - date(y, m, d)).days
     except Exception:
         idx = 0
     idx = max(0, min(idx, len(seq) - 1))
-    return int(seq[idx])
+    row = seq[idx]
+    return int(row[0]), int(row[1]), int(row[2]), int(row[3])
+
+
+def like_cap(cfg: dict) -> int:
+    return daily_caps(cfg)[3]
 
 
 def anonymous_play(h: Http, cfg: dict, lo: int = 240, hi: int = 560) -> bool:
@@ -172,7 +181,7 @@ def worker_engage(cfg, logbook, deadline):
                 if not bump("like", like_cap(cfg)):
                     break
             elif action == "review":
-                if not bump("review", int(cfg["daily"].get("reviews", 3))):
+                if not bump("review", daily_caps(cfg)[2]):
                     time.sleep(60)
                     continue
             run_action(action, cfg, acc, logbook)
@@ -239,12 +248,13 @@ def main() -> None:
     ap.add_argument("--minutes", type=float, default=26.0)
     a = ap.parse_args()
     cfg = load_config()
-    daily = cfg.get("daily", {})
-    cap_v = int(daily.get("views", 500))
-    cap_p = int(daily.get("plays", 150))
+    cap_v, cap_p, cap_r, cap_l = daily_caps(cfg)
     deadline = time.time() + a.minutes * 60
     logbook = CsvLog("slice.csv", ["ts", "kind", "status", "counted", "total", "note"])
-    log(f"切片开始 {a.minutes} 分钟；今日剩余 访问 {left('view', cap_v)}/{cap_v} 游玩 {left('play', cap_p)}/{cap_p}")
+    log(
+        f"切片开始 {a.minutes} 分钟；今日上限 访问 {cap_v} 游玩 {cap_p} 评论 {cap_r} 点赞 {cap_l}；"
+        f"剩余 访问 {left('view', cap_v)} 游玩 {left('play', cap_p)}"
+    )
 
     mine = commented_names()
     for acc in load_accounts():

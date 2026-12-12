@@ -8,8 +8,8 @@ rows = [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
 
 KNOWN = {
     "奶家军老李": {"reviewed": True, "favorited": True, "liked": True},
-    "阿伟不加班": {"reviewed": True},
-    "雨巷玩家": {"reviewed": True},
+    "阿伟不加班": {"reviewed": True, "favorited": True},
+    "雨巷玩家": {"reviewed": True, "favorited": True},
     "小霸王": {"reviewed": True, "liked": True},
 }
 

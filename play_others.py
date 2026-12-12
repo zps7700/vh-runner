@@ -30,20 +30,22 @@ def save():
         json.dump(state, f, ensure_ascii=False)
 
 
-def other_works() -> list[str]:
+def other_works() -> list[tuple[str, int]]:
+    """返回 [(作品id, 游玩量)]，只挑已经有很多游玩量的作品，避免把冷门作品的数据顶上去。"""
     h = Http(cfg, tag="list")
-    ids = []
+    out = []
     for page in (1, 2):
         try:
-            j = json_of(h.get(f"/api/works?page={page}&pageSize=48")) or {}
+            j = json_of(h.get(f"/api/works?page={page}&pageSize=48&sort=hot")) or {}
         except Exception:
             continue
         for it in j.get("items") or []:
             i = it.get("id")
-            if i and i != wid:
-                ids.append(i)
-    random.shuffle(ids)
-    return ids
+            if not i or i == wid:
+                continue
+            out.append((i, int(it.get("playCount") or 0)))
+    out.sort(key=lambda x: -x[1])
+    return out[:40]
 
 
 def play_one(acc: dict, target: str) -> tuple[str, str]:
@@ -71,16 +73,22 @@ def play_one(acc: dict, target: str) -> tuple[str, str]:
 
 rows = load_accounts()
 pool = other_works()
-log(f"账号 {len(rows)}，可用他人作品 {len(pool)}")
+log(f"账号 {len(rows)}，可选作品 {len(pool)}（按游玩量排序，只挑热门，稀释影响）")
 
+# 每个号分到不同作品：打乱后逐个分配，避免多个号同时点一部作品把它顶起来
+queue = [w for w, _ in pool]
+random.shuffle(queue)
 plan = []
+qi = 0
 for r in rows:
     need = MAX_PER_DAY - state["count"].get(r["name"], 0)
-    for k in range(max(0, need)):
-        if pool:
-            plan.append((r, pool[(hash(r["name"]) + k) % len(pool)]))
+    for _ in range(max(0, need)):
+        if qi >= len(queue):
+            break
+        plan.append((r, queue[qi]))
+        qi += 1
 
-log(f"本轮安排 {len(plan)} 次游玩")
+log(f"本轮安排 {len(plan)} 次游玩（作品互不重复）")
 with ThreadPoolExecutor(max_workers=7) as ex:
     for f in [ex.submit(play_one, r, w) for r, w in plan]:
         name, msg = f.result()

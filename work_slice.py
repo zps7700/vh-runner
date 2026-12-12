@@ -107,7 +107,7 @@ def worker_play(cfg, logbook, deadline, cap):
     while time.time() < deadline - 120 and left("play", cap) > 0:
         try:
             h = Http(cfg, tag="play")
-            room = int(max(240, min(560, deadline - time.time() - 60)))
+            room = int(max(240, min(900, deadline - time.time() - 90)))
             if anonymous_play(h, cfg, 240, room):
                 if not bump("play", cap):
                     break

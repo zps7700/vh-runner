@@ -140,6 +140,14 @@ def worker_engage(cfg, logbook, deadline):
                 break
             acc = random.choice(rows)
             action = random.choices(["like", "review", "browse"], weights=[0.55, 0.25, 0.20])[0]
+            if action == "review":
+                # 只让「站上还没评论过」的号去评，双保险：本地标记 + 线上名单
+                mine = commented_names()
+                fresh = [r for r in rows if r.get("name") not in mine and not r.get("reviewed")]
+                if not fresh:
+                    action = "like"
+                else:
+                    acc = random.choice(fresh)
             if action == "like":
                 if not bump("like", None):
                     break

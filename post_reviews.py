@@ -176,8 +176,16 @@ def act_review(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
         mark_text(content)
         acc["reviewed"] = True
         acc["review_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        # 评论的人一律顺手收藏（新规则）
+        try:
+            rr = http.post(f"/api/works/{wid}/favorite", json_body={})
+            if rr.status_code == 200:
+                acc["favorited"] = True
+                log(f"  收藏 -> {rr.status_code} {rr.text[:40]}")
+        except Exception as e:
+            log(f"  收藏失败：{e}")
         # 评论的人里三成顺手点个赞，不是人人点
-        if random.random() < float(rcfg.get("like_ratio", 0.3)):
+        if random.random() < float(rcfg.get("like_ratio", 0.3)) and not acc.get("liked"):
             try:
                 http.post(f"/api/works/{wid}/vote", json_body={"value": 1})
                 acc["liked"] = True
@@ -186,8 +194,37 @@ def act_review(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
     return ok
 
 
+def act_favorite(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
+    """只收藏。收藏是开关，已经收藏过的号不再点。"""
+    if acc.get("favorited"):
+        return True
+    http = Http(cfg, tag="fav", proxy=acc.get("proxy"))
+    if not ensure_login(http, acc):
+        logbook.write(kind="favorite", status="login-fail", note=acc["name"])
+        return False
+    try:
+        http.warm_page(f"/works/{cfg['work_id']}")
+        time.sleep(random.uniform(3, 12))
+        if dry:
+            log(f"[dry] {acc['name']} 收藏")
+            return True
+        r = http.post(f"/api/works/{cfg['work_id']}/favorite", json_body={})
+        ok = r.status_code == 200 and "true" in r.text
+        log(f"收藏 -> {r.status_code} {r.text[:60]} ({acc['name']})")
+        logbook.write(kind="favorite", status=r.status_code, counted="", total="", note=acc["name"])
+        if ok:
+            acc["favorited"] = True
+        return ok
+    except Exception as e:
+        log(f"收藏失败：{e}")
+        return False
+
+
 def act_like(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
     """只点赞不留言——真实站点上点赞永远比评论多。"""
+    if acc.get("liked"):
+        log(f"{acc['name']} 已经点过赞，跳过（避免把赞取消掉）")
+        return True
     http = Http(cfg, tag="like", proxy=acc.get("proxy"))
     if not ensure_login(http, acc):
         logbook.write(kind="like", status="login-fail", note=acc["name"])
@@ -200,8 +237,9 @@ def act_like(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
             return True
         r = http.post(f"/api/works/{cfg['work_id']}/vote", json_body={"value": 1})
         j = json_of(r)
-        log(f"点赞 -> {r.status_code} likes={j.get('likes')} ({acc['name']})")
-        logbook.write(kind="like", status=r.status_code, counted=j.get("value"),
+        val = j.get("value")
+        log(f"点赞 -> {r.status_code} value={val} likes={j.get('likes')} ({acc['name']})")
+        logbook.write(kind="like", status=r.status_code, counted=val,
                       total=j.get("likes"), note=acc["name"])
         # 顺手给热评点个赞：真实用户点赞作品的同时也会点评论
         if random.random() < 0.6:
@@ -214,7 +252,7 @@ def act_like(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
                     time.sleep(random.uniform(3, 12))
             except Exception as e:
                 log(f"  评论点赞跳过：{e}")
-        acc["liked"] = r.status_code == 200
+        acc["liked"] = bool(r.status_code == 200 and val)
         return r.status_code == 200
     except Exception as e:
         log(f"点赞失败: {e}")
@@ -241,7 +279,7 @@ def act_browse(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
         return False
 
 
-ACTIONS = {"review": act_review, "like": act_like, "browse": act_browse}
+ACTIONS = {"review": act_review, "like": act_like, "browse": act_browse, "favorite": act_favorite}
 
 
 def main() -> None:

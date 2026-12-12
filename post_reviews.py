@@ -126,6 +126,21 @@ def pick_review(cfg: dict) -> dict:
     return random.choice(pool)
 
 
+def name_commented(http: Http, wid: str, name: str, pages: int = 4) -> bool:
+    """翻评论区，确认这个昵称是否已经评过（以服务端为准）。"""
+    for page in range(1, pages + 1):
+        try:
+            j = json_of(http.get(f"/api/works/{wid}/comments?page={page}&pageSize=50")) or {}
+        except Exception:
+            continue
+        cs = j.get("comments") or []
+        if any((c.get("userName") or "") == name for c in cs):
+            return True
+        if len(cs) < 50:
+            break
+    return False
+
+
 def act_review(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
     # 一个号只评一条，评过就不再评
     if acc.get("reviewed"):
@@ -135,6 +150,13 @@ def act_review(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
     if not ensure_login(http, acc):
         logbook.write(kind="review", status="login-fail", note=acc["name"])
         return False
+
+    # 以服务端评论区为准：这个号只要已经有评论，就绝不再发（防止缓存丢状态导致重复）
+    if name_commented(http, cfg["work_id"], acc["name"]):
+        log(f"{acc['name']} 线上已有评论，跳过（同号只评一条）")
+        acc["reviewed"] = True
+        logbook.write(kind="review", status="skip-exists", note=acc["name"])
+        return True
 
     # 评论里显示的等级是发评那一刻的快照：等级不够就先不打这条，免得评论区全是 Lv.1
     need = int(cfg["review"].get("min_level", 2))

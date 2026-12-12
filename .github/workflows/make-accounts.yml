@@ -37,7 +37,13 @@ jobs:
         run: |
           python - <<'PY'
           import json, os
-          seed = json.loads(os.environ["ACCOUNTS_JSON"])
+          raw = os.environ["ACCOUNTS_JSON"].strip()
+          try:
+              seed = json.loads(raw)
+              if isinstance(seed, dict):
+                  seed = [seed]
+          except Exception:
+              seed = [json.loads(l) for l in raw.splitlines() if l.strip()]
           p = "data/accounts.jsonl"
           os.makedirs("data", exist_ok=True)
           old = {}

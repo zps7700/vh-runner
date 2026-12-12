@@ -73,15 +73,42 @@ def play_one(acc: dict, target: str) -> tuple[str, str]:
 
 rows = load_accounts()
 pool = other_works()
-log(f"账号 {len(rows)}，可选作品 {len(pool)}（按游玩量排序，只挑热门，稀释影响）")
 
-# 每个号分到不同作品：打乱后逐个分配，避免多个号同时点一部作品把它顶起来
+# 等级目标：到目标经验就停，制造 Lv1/Lv2/Lv3 的差异（默认 Lv2=50）
+TARGET_FILE = os.path.join(DATA, "xp_targets.json")
+targets = {}
+if os.path.exists(TARGET_FILE):
+    try:
+        targets = {k: v for k, v in json.load(open(TARGET_FILE, encoding="utf-8")).items() if not k.startswith("_")}
+    except Exception:
+        targets = {}
+
+cur_xp = {}
+for r in rows:
+    h = Http(cfg, tag="xpq", proxy=r.get("proxy"))
+    try:
+        if ensure_login(h, r):
+            got = read_xp(h)
+            if got:
+                cur_xp[r["name"]] = got[1]
+    except Exception:
+        pass
+
+log(f"账号 {len(rows)}，可选作品 {len(pool)}（只挑热门，稀释影响）")
+log("等级目标: " + ", ".join(f"{n}={targets.get(n, 50)}" for n in cur_xp))
+
 queue = [w for w, _ in pool]
 random.shuffle(queue)
 plan = []
 qi = 0
 for r in rows:
-    need = MAX_PER_DAY - state["count"].get(r["name"], 0)
+    name = r["name"]
+    goal = targets.get(name, 50)
+    xp_now = cur_xp.get(name, 0)
+    if xp_now >= goal:
+        log(f"{name}: 经验 {xp_now} 已到目标 {goal}，跳过")
+        continue
+    need = MAX_PER_DAY - state["count"].get(name, 0)
     for _ in range(max(0, need)):
         if qi >= len(queue):
             break

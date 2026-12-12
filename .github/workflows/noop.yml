@@ -1,0 +1,11 @@
+name: noop
+
+on:
+  workflow_dispatch:
+
+jobs:
+  hi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo noop ok

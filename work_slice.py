@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
-"""云端切片执行器：在 GitHub Actions 里跑 15~20 分钟就收工。
+"""云端切片执行器 v3：多线程并行，按「每天总量」而不是占比来发动作。
 
-一次切片内随机穿插：
-  - 匿名访问作品页（view）
-  - 匿名开一局并停留 4~9 分钟（play，心跳保活）
-  - 用账号打一局养等级（grow）
-  - 用账号点赞 / 发评论（engage）
-到点（留足结算余量）就退出，下一段由下一个 cron 接着跑。
+角色线程（互不干扰，各自循环到本段结束）：
+  - view  ×3：匿名访问作品页，每 40~150 秒一次
+  - play  ×3：匿名对局，每局 4~9 分钟，心跳保活
+  - engage×1：用账号点赞 / 发评论（点赞每个号一天一次）
+  - grow  ×1：只给「发过评论」的账号养等级
+
+每天上限写在 config.json 的 daily 里，跨切片用 data/counter.json 计数（按 UTC 日期）。
+  views 500 / plays 150 / likes 不限（受账号数限制）/ reviews 3
 """
 from __future__ import annotations
 
@@ -14,12 +16,51 @@ import argparse
 import json
 import os
 import random
+import threading
 import time
 
 from post_reviews import ACTIONS, ensure_login, load_accounts
 from vh_lib import CsvLog, Http, json_of, load_config, log
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(ROOT, "data")
+COMMENTED = os.path.join(DATA, "commented.json")
+COUNTER = os.path.join(DATA, "counter.json")
+LOCK = threading.Lock()
+CURRENT_DAY = time.strftime("%Y-%m-%d", time.gmtime())
+
+
+def commented_names() -> set:
+    try:
+        return set(json.load(open(COMMENTED, encoding="utf-8")).get("names", []))
+    except Exception:
+        return set()
+
+
+def _read_counter() -> dict:
+    try:
+        j = json.load(open(COUNTER, encoding="utf-8"))
+    except Exception:
+        j = {}
+    if j.get("day") != CURRENT_DAY:
+        j = {"day": CURRENT_DAY, "view": 0, "play": 0, "like": 0, "review": 0}
+    return j
+
+
+def bump(kind: str, cap: int | None) -> bool:
+    """占一个名额；到上限返回 False。"""
+    with LOCK:
+        j = _read_counter()
+        if cap is not None and j.get(kind, 0) >= cap:
+            return False
+        j[kind] = j.get(kind, 0) + 1
+        json.dump(j, open(COUNTER, "w", encoding="utf-8"), ensure_ascii=False)
+        return True
+
+
+def left(kind: str, cap: int) -> int:
+    with LOCK:
+        return max(0, cap - _read_counter().get(kind, 0))
 
 
 def anonymous_play(h: Http, cfg: dict, lo: int = 240, hi: int = 560) -> bool:
@@ -44,60 +85,108 @@ def anonymous_play(h: Http, cfg: dict, lo: int = 240, hi: int = 560) -> bool:
     return r.status_code == 200
 
 
+def worker_view(cfg, logbook, deadline, cap):
+    while time.time() < deadline - 45 and left("view", cap) > 0:
+        try:
+            if not bump("view", cap):
+                break
+            h = Http(cfg, tag="view")
+            try:
+                h.warm_page(f"/works/{cfg['work_id']}")
+            except Exception:
+                pass
+            time.sleep(random.uniform(6, 22))
+            h.view()
+            logbook.write(kind="view", status=200, counted=1, total="", note="slice")
+        except Exception as e:
+            log(f"view 失败：{e}")
+        time.sleep(random.uniform(40, 150))
+
+
+def worker_play(cfg, logbook, deadline, cap):
+    while time.time() < deadline - 120 and left("play", cap) > 0:
+        try:
+            h = Http(cfg, tag="play")
+            room = int(max(240, min(560, deadline - time.time() - 60)))
+            if anonymous_play(h, cfg, 240, room):
+                if not bump("play", cap):
+                    break
+                logbook.write(kind="play", status=200, counted="", total="", note="slice")
+            else:
+                logbook.write(kind="play", status="fail", counted="", total="", note="slice")
+        except Exception as e:
+            log(f"play 失败：{e}")
+        time.sleep(random.uniform(30, 150))
+
+
+def worker_engage(cfg, logbook, deadline):
+    while time.time() < deadline - 60:
+        try:
+            rows = load_accounts()
+            if not rows:
+                break
+            acc = random.choice(rows)
+            action = random.choices(["like", "review", "browse"], weights=[0.55, 0.25, 0.20])[0]
+            if action == "like":
+                if not bump("like", None):
+                    break
+            elif action == "review":
+                if not bump("review", int(cfg["daily"].get("reviews", 3))):
+                    time.sleep(60)
+                    continue
+            ACTIONS[action](cfg, acc, False, logbook)
+        except Exception as e:
+            log(f"engage 失败：{e}")
+        time.sleep(random.uniform(45, 180))
+
+
+def worker_grow(cfg, logbook, deadline):
+    mine = commented_names()
+    while time.time() < deadline - 180:
+        try:
+            rows = [r for r in load_accounts() if r.get("name") in mine]
+            if not rows:
+                return
+            acc = random.choice(rows)
+            h = Http(cfg, tag="grow")
+            if ensure_login(h, acc):
+                anonymous_play(h, cfg, 300, 540)
+                logbook.write(kind="grow", status="ok", counted="", total="", note=acc["name"])
+        except Exception as e:
+            log(f"grow 失败：{e}")
+        time.sleep(random.uniform(120, 300))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--minutes", type=float, default=18.0)
     a = ap.parse_args()
     cfg = load_config()
+    daily = cfg.get("daily", {})
+    cap_v = int(daily.get("views", 500))
+    cap_p = int(daily.get("plays", 150))
     deadline = time.time() + a.minutes * 60
     logbook = CsvLog("slice.csv", ["ts", "kind", "status", "counted", "total", "note"])
-    log(f"切片开始，{a.minutes} 分钟")
+    log(f"切片开始 {a.minutes} 分钟；今日剩余 访问 {left('view', cap_v)}/{cap_v} 游玩 {left('play', cap_p)}/{cap_p}")
 
-    acts = 0
-    while time.time() < deadline - 60:
-        left = deadline - time.time()
-        roll = random.random()
-        try:
-            if roll < 0.45:
-                h = Http(cfg, tag="view")
-                try:
-                    h.warm_page(f"/works/{cfg['work_id']}")
-                except Exception:
-                    pass
-                time.sleep(random.uniform(6, 22))
-                h.view()
-                logbook.write(kind="view", status=200, counted=1, total="", note="slice")
-                acts += 1
-                time.sleep(random.uniform(20, 150))
-            elif roll < 0.75 and left > 620:
-                h = Http(cfg, tag="play")
-                ok = anonymous_play(h, cfg, 240, int(min(560, left - 120)))
-                logbook.write(kind="play", status=200 if ok else "fail", counted="", total="", note="slice")
-                acts += 1
-                time.sleep(random.uniform(30, 180))
-            elif roll < 0.93 and left > 420:
-                rows = load_accounts()
-                if rows:
-                    acc = random.choice(rows)
-                    h = Http(cfg, tag="grow")
-                    if ensure_login(h, acc):
-                        anonymous_play(h, cfg, 300, int(min(540, left - 120)))
-                        logbook.write(kind="grow", status="ok", counted="", total="", note=acc["name"])
-                        acts += 1
-                time.sleep(random.uniform(30, 120))
-            else:
-                rows = load_accounts()
-                if rows:
-                    acc = random.choice(rows)
-                    action = random.choices(["like", "review", "browse"], weights=[0.55, 0.25, 0.20])[0]
-                    ACTIONS[action](cfg, acc, False, logbook)
-                    acts += 1
-                time.sleep(random.uniform(20, 90))
-        except Exception as e:
-            log(f"动作失败：{e}")
-            time.sleep(20)
+    threads = [
+        threading.Thread(target=worker_view, args=(cfg, logbook, deadline, cap_v), daemon=True),
+        threading.Thread(target=worker_view, args=(cfg, logbook, deadline, cap_v), daemon=True),
+        threading.Thread(target=worker_view, args=(cfg, logbook, deadline, cap_v), daemon=True),
+        threading.Thread(target=worker_play, args=(cfg, logbook, deadline, cap_p), daemon=True),
+        threading.Thread(target=worker_play, args=(cfg, logbook, deadline, cap_p), daemon=True),
+        threading.Thread(target=worker_play, args=(cfg, logbook, deadline, cap_p), daemon=True),
+        threading.Thread(target=worker_engage, args=(cfg, logbook, deadline), daemon=True),
+        threading.Thread(target=worker_grow, args=(cfg, logbook, deadline), daemon=True),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=max(5, deadline + 180 - time.time()))
     logbook.close()
-    log(f"切片结束，完成 {acts} 个动作")
+    j = _read_counter()
+    log(f"切片结束，今日累计 {j}")
+    open(os.path.join(DATA, ".slice_done"), "w").write(str(int(time.time())))
 
 
 if __name__ == "__main__":

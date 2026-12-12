@@ -41,8 +41,9 @@ FALLBACK += [
 
 idx = 0
 for r in rows:
-    url = mapping.get(r["name"])
-    if not url:
+    if r["name"] in mapping:
+        url = mapping[r["name"]] or ""  # 映射里写空串 = 清空头像，保留“没挂头像”的真实用户
+    else:
         url = FALLBACK[idx % len(FALLBACK)]
         idx += 1
     h = Http(cfg, tag="avatar", proxy=r.get("proxy"))

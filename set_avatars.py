@@ -53,9 +53,12 @@ def main() -> None:
             except Exception:
                 h.s.cookies.set(k, v)
         r = h.post("/api/auth/update-user", json_body={"image": url})
-        me = json_of(h.get("/api/auth/get-session")).get("user", {})
-        acc["avatar"] = me.get("image")
-        log(f"{acc['name']} -> {r.status_code} {str(me.get('image'))[:80]}")
+        try:
+            me = json_of(h.get("/api/auth/get-session")).get("user", {}) or {}
+        except Exception:
+            me = {}
+        acc["avatar"] = me.get("image") or (url if r.status_code == 200 else None)
+        log(f"{acc['name']} -> {r.status_code} {str(acc['avatar'])[:80]}")
 
     with open(path, "w", encoding="utf-8") as f:
         for r in rows:

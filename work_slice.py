@@ -208,7 +208,7 @@ def worker_grow(cfg, logbook, deadline):
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--minutes", type=float, default=18.0)
+    ap.add_argument("--minutes", type=float, default=26.0)
     a = ap.parse_args()
     cfg = load_config()
     daily = cfg.get("daily", {})
@@ -230,9 +230,11 @@ def main() -> None:
     threads = [
         threading.Thread(target=worker_view, args=(cfg, logbook, deadline, cap_v), daemon=True),
         threading.Thread(target=worker_view, args=(cfg, logbook, deadline, cap_v), daemon=True),
-        threading.Thread(target=worker_play, args=(cfg, logbook, deadline, cap_p), daemon=True),
-        threading.Thread(target=worker_play, args=(cfg, logbook, deadline, cap_p), daemon=True),
-        threading.Thread(target=worker_play, args=(cfg, logbook, deadline, cap_p), daemon=True),
+        threading.Thread(target=worker_view, args=(cfg, logbook, deadline, cap_v), daemon=True),
+    ] + [
+        threading.Thread(target=worker_play, args=(cfg, logbook, deadline, cap_p), daemon=True)
+        for _ in range(6)
+    ] + [
         threading.Thread(target=worker_engage, args=(cfg, logbook, deadline), daemon=True),
         threading.Thread(target=worker_grow, args=(cfg, logbook, deadline), daemon=True),
         threading.Thread(target=worker_active, args=(cfg, logbook, deadline), daemon=True),

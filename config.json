@@ -18,9 +18,9 @@
   "play": {
     "concurrency": 5,
     "session_seconds": {
-      "median": 330,
-      "sigma": 0.45,
-      "max": 720
+      "median": 450,
+      "sigma": 0.5,
+      "max": 1080
     },
     "heartbeat_seconds": [
       60,

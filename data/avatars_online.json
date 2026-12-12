@@ -1,8 +1,16 @@
 {
-  "阿伟不加班": "https://i.pravatar.cc/200?img=12",
-  "夜宵吃什么": "https://api.dicebear.com/9.x/notionists/png?size=200&seed=yexiao",
-  "奶家军老李": "https://i.pravatar.cc/200?img=59",
-  "偷懒的猫": "https://api.dicebear.com/9.x/thumbs/png?size=200&seed=catnap",
-  "咸鱼本鱼": "https://i.pravatar.cc/200?img=45",
-  "雨巷玩家": "https://api.dicebear.com/9.x/notionists/png?size=200&seed=rainlane"
+  "阿伟不加班": "https://i.pravatar.cc/240?img=12",
+  "夜宵吃什么": "https://api.dicebear.com/9.x/notionists/png?size=240&seed=yexiao",
+  "奶家军老李": "https://i.pravatar.cc/240?img=59",
+  "偷懒的猫": "https://api.dicebear.com/9.x/fun-emoji/png?size=240&seed=catnap",
+  "咸鱼本鱼": "https://api.dicebear.com/9.x/pixel-art/png?size=240&seed=saltedfish",
+  "雨巷玩家": "https://api.dicebear.com/9.x/lorelei/png?size=240&seed=rainlane",
+  "隔壁老王": "https://i.pravatar.cc/240?img=8",
+  "打工人小李": "https://api.dicebear.com/9.x/adventurer/png?size=240&seed=workerlee",
+  "随便看看": "https://api.dicebear.com/9.x/bottts/png?size=240&seed=casual",
+  "无名小卒233": "https://api.dicebear.com/9.x/pixel-art/png?size=240&seed=nobody233",
+  "满级靓仔": "https://i.pravatar.cc/240?img=33",
+  "大聪明": "https://api.dicebear.com/9.x/micah/png?size=240&seed=clever",
+  "奶家军老六": "https://api.dicebear.com/9.x/adventurer/png?size=240&seed=naijia6",
+  "路过的风": "https://api.dicebear.com/9.x/lorelei/png?size=240&seed=passingwind"
 }

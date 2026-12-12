@@ -63,6 +63,26 @@ def left(kind: str, cap: int) -> int:
         return max(0, cap - _read_counter().get(kind, 0))
 
 
+def like_cap(cfg: dict) -> int:
+    """点赞额度按天递减，最后停在稳态值；评论固定 1 条。"""
+    daily = cfg.get("daily", {})
+    start = int(daily.get("likes", 1))
+    plan = cfg.get("likes_decay", {})
+    seq = plan.get("plan") or []
+    if not seq:
+        return start
+    from datetime import date
+
+    try:
+        y, m, d = [int(x) for x in str(plan.get("from", "2026-12-12")).split("-")]
+        day0 = date(y, m, d)
+        idx = (date.today() - day0).days
+    except Exception:
+        idx = 0
+    idx = max(0, min(idx, len(seq) - 1))
+    return int(seq[idx])
+
+
 def anonymous_play(h: Http, cfg: dict, lo: int = 240, hi: int = 560) -> bool:
     j = json_of(h.play_start())
     tok = j.get("sessionToken")
@@ -149,7 +169,7 @@ def worker_engage(cfg, logbook, deadline):
                 else:
                     acc = random.choice(fresh)
             if action == "like":
-                if not bump("like", int(cfg["daily"].get("likes", 1))):
+                if not bump("like", like_cap(cfg)):
                     break
             elif action == "review":
                 if not bump("review", int(cfg["daily"].get("reviews", 3))):

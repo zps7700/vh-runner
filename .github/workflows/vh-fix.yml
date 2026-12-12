@@ -67,6 +67,9 @@ jobs:
       - name: set online avatars
         run: python set_avatars_online.py --reshuffle || true
 
+      - name: follow creator
+        run: python follow_all.py || true
+
       - name: save accounts back
         uses: actions/cache/save@v4
         if: always()

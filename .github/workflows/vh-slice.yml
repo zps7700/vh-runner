@@ -111,6 +111,9 @@ jobs:
       - name: sync commented accounts
         run: python sync_commented.py || true
 
+      - name: sync reviewed flags from site
+        run: python sync_reviewed.py || true
+
       - name: chain slices
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

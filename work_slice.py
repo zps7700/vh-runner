@@ -19,7 +19,7 @@ import random
 import threading
 import time
 
-from post_reviews import ACTIONS, ensure_login, load_accounts
+from post_reviews import ACTIONS, ensure_login, load_accounts, save_accounts
 from vh_lib import CsvLog, Http, json_of, load_config, log
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -119,6 +119,19 @@ def worker_play(cfg, logbook, deadline, cap):
         time.sleep(random.uniform(30, 150))
 
 
+def run_action(action: str, cfg: dict, acc: dict, logbook: CsvLog) -> bool:
+    """执行动作并把 reviewed/liked/favorited 等状态写回账号文件，避免重复点把赞点没了。"""
+    ok = ACTIONS[action](cfg, acc, False, logbook)
+    rows = load_accounts()
+    for r in rows:
+        if r.get("email") == acc.get("email"):
+            for k in ("reviewed", "review_at", "liked", "favorited", "last_grow"):
+                if k in acc:
+                    r[k] = acc[k]
+    save_accounts(rows)
+    return ok
+
+
 def worker_engage(cfg, logbook, deadline):
     while time.time() < deadline - 60:
         try:
@@ -134,7 +147,7 @@ def worker_engage(cfg, logbook, deadline):
                 if not bump("review", int(cfg["daily"].get("reviews", 3))):
                     time.sleep(60)
                     continue
-            ACTIONS[action](cfg, acc, False, logbook)
+            run_action(action, cfg, acc, logbook)
         except Exception as e:
             log(f"engage 失败：{e}")
         time.sleep(random.uniform(45, 180))
@@ -168,6 +181,15 @@ def main() -> None:
     deadline = time.time() + a.minutes * 60
     logbook = CsvLog("slice.csv", ["ts", "kind", "status", "counted", "total", "note"])
     log(f"切片开始 {a.minutes} 分钟；今日剩余 访问 {left('view', cap_v)}/{cap_v} 游玩 {left('play', cap_p)}/{cap_p}")
+
+    mine = commented_names()
+    for acc in load_accounts():
+        if acc.get("name") in mine and not acc.get("favorited"):
+            try:
+                run_action("favorite", cfg, acc, logbook)
+            except Exception as e:
+                log(f"补收藏失败：{e}")
+            time.sleep(random.uniform(8, 25))
 
     threads = [
         threading.Thread(target=worker_view, args=(cfg, logbook, deadline, cap_v), daemon=True),

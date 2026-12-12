@@ -126,19 +126,22 @@ def pick_review(cfg: dict) -> dict:
     return random.choice(pool)
 
 
-def name_commented(http: Http, wid: str, name: str, pages: int = 4) -> bool:
-    """翻评论区，确认这个昵称是否已经评过（以服务端为准）。"""
+def name_commented(http: Http, wid: str, name: str, pages: int = 4):
+    """翻评论区，确认这个昵称是否已经评过（以服务端为准）。
+    返回 True=已评过，False=确认没评过，None=查不到（保守起见调用方应当跳过发表）。"""
+    ok_any = False
     for page in range(1, pages + 1):
         try:
             j = json_of(http.get(f"/api/works/{wid}/comments?page={page}&pageSize=50")) or {}
         except Exception:
             continue
+        ok_any = True
         cs = j.get("comments") or []
         if any((c.get("userName") or "") == name for c in cs):
             return True
         if len(cs) < 50:
-            break
-    return False
+            return False
+    return False if ok_any else None
 
 
 def act_review(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
@@ -152,7 +155,12 @@ def act_review(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
         return False
 
     # 以服务端评论区为准：这个号只要已经有评论，就绝不再发（防止缓存丢状态导致重复）
-    if name_commented(http, cfg["work_id"], acc["name"]):
+    checked = name_commented(http, cfg["work_id"], acc["name"])
+    if checked is None:
+        log(f"{acc['name']} 评论区查不到状态，保险起见这条不发")
+        logbook.write(kind="review", status="skip-unknown", note=acc["name"])
+        return False
+    if checked:
         log(f"{acc['name']} 线上已有评论，跳过（同号只评一条）")
         acc["reviewed"] = True
         logbook.write(kind="review", status="skip-exists", note=acc["name"])

@@ -1,4 +1,4 @@
-﻿name: vh-slice
+name: vh-slice
 
 on:
   schedule:
@@ -35,9 +35,9 @@ jobs:
             data/used_reviews.json
             data/commented.json
             data/counter.json
-          key: vhstate3-${{ github.run_id }}
+          key: vhstate4-${{ github.run_id }}
           restore-keys: |
-            vhstate3-
+            vhstate4-
 
       - name: merge seed accounts
         env:

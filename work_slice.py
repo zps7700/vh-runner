@@ -149,7 +149,7 @@ def worker_engage(cfg, logbook, deadline):
                 else:
                     acc = random.choice(fresh)
             if action == "like":
-                if not bump("like", None):
+                if not bump("like", int(cfg["daily"].get("likes", 1))):
                     break
             elif action == "review":
                 if not bump("review", int(cfg["daily"].get("reviews", 3))):

@@ -153,6 +153,42 @@ def worker_engage(cfg, logbook, deadline):
         time.sleep(random.uniform(45, 180))
 
 
+TODAY = time.strftime("%Y-%m-%d")
+
+
+def worker_active(cfg, logbook, deadline):
+    """每个号每天一次「真人活动」：登录 → 看作品页 → 真打 3~4 分钟。
+
+    这样账号主页不会全是 0：当天首访 +5、游玩满 3 分钟 +10，一天约 +15 经验。
+    """
+    while time.time() < deadline - 260:
+        try:
+            rows = load_accounts()
+            rows.sort(key=lambda r: str(r.get("last_active") or ""))
+            acc = next((r for r in rows if str(r.get("last_active") or "") != TODAY), None)
+            if not acc:
+                return
+            h = Http(cfg, tag="active", proxy=acc.get("proxy"))
+            if not ensure_login(h, acc):
+                acc["last_active"] = TODAY
+                save_accounts(rows)
+                continue
+            try:
+                h.warm_page(f"/works/{cfg['work_id']}")
+            except Exception:
+                pass
+            time.sleep(random.uniform(8, 25))
+            anonymous_play(h, cfg, 200, 280)
+            acc["last_active"] = TODAY
+            save_accounts(rows)
+            logbook.write(kind="active", status="ok", counted="", total="", note=acc["name"])
+            log(f"{acc['name']} 今日活动完成（+15 经验左右）")
+            time.sleep(random.uniform(30, 90))
+        except Exception as e:
+            log(f"活动失败：{e}")
+            time.sleep(30)
+
+
 def worker_grow(cfg, logbook, deadline):
     mine = commented_names()
     while time.time() < deadline - 180:
@@ -194,12 +230,12 @@ def main() -> None:
     threads = [
         threading.Thread(target=worker_view, args=(cfg, logbook, deadline, cap_v), daemon=True),
         threading.Thread(target=worker_view, args=(cfg, logbook, deadline, cap_v), daemon=True),
-        threading.Thread(target=worker_view, args=(cfg, logbook, deadline, cap_v), daemon=True),
         threading.Thread(target=worker_play, args=(cfg, logbook, deadline, cap_p), daemon=True),
         threading.Thread(target=worker_play, args=(cfg, logbook, deadline, cap_p), daemon=True),
         threading.Thread(target=worker_play, args=(cfg, logbook, deadline, cap_p), daemon=True),
         threading.Thread(target=worker_engage, args=(cfg, logbook, deadline), daemon=True),
         threading.Thread(target=worker_grow, args=(cfg, logbook, deadline), daemon=True),
+        threading.Thread(target=worker_active, args=(cfg, logbook, deadline), daemon=True),
     ]
     for t in threads:
         t.start()

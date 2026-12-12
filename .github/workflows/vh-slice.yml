@@ -2,20 +2,21 @@ name: vh-slice
 
 on:
   schedule:
-    - cron: "*/20 * * * *"
+    - cron: "7 20 * * *"
   workflow_dispatch:
 
 concurrency:
-  group: vh-slice
+  group: vh-chain
   cancel-in-progress: false
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   slice:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
 
@@ -26,13 +27,42 @@ jobs:
       - name: deps
         run: python -m pip install -q -r requirements.txt
 
-      - name: restore accounts
+      - name: restore state
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/accounts.jsonl
+            data/used_reviews.json
+          key: vhstate-${{ github.run_id }}
+          restore-keys: |
+            vhstate-
+
+      - name: seed accounts if missing
         env:
           ACCOUNTS_JSON: ${{ secrets.ACCOUNTS_JSON }}
         run: |
           mkdir -p data
-          printf '%s' "$ACCOUNTS_JSON" > data/accounts.jsonl
+          if [ ! -s data/accounts.jsonl ]; then
+            printf '%s' "$ACCOUNTS_JSON" > data/accounts.jsonl
+          fi
           wc -l data/accounts.jsonl
 
-      - name: run slice
-        run: python work_slice.py --minutes 18
+      - name: sync used reviews
+        run: python sync_used.py || true
+
+      - name: chain slices
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          for i in $(seq 1 16); do
+            echo "=== slice $i $(date -u +%H:%M) ==="
+            python work_slice.py --minutes 18 || true
+            sleep 90
+          done
+          echo "=== handing over to next run ==="
+          curl -sS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/actions/workflows/vh-slice.yml/dispatches" \
+            -d '{"ref":"main"}' && echo dispatched

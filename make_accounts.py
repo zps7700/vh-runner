@@ -141,6 +141,11 @@ def polish_profile(http: Http, cfg: dict) -> None:
         log(f"  头像 -> {r.status_code}")
     except Exception:
         pass
+    try:  # 顺手关注作者，粉丝数跟着涨
+        r = http.post("/api/creators/PIMuAxOGa9OqjkLVN-gI3/follow")
+        log(f"  关注作者 -> {r.status_code} {r.text[:40]}")
+    except Exception:
+        pass
 
 
 # ------------------------------------------------------------------ main

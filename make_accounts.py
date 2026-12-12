@@ -120,17 +120,24 @@ def signin(http: Http, email: str, pw: str):
     return http.post("/api/auth/sign-in/email", json_body={"email": email, "password": pw, "rememberMe": True})
 
 
-# 大部分真人压根不传头像（站点会用昵称首字+底色兜底），只有少数会传。
-# 想让它传就填真图 URL；空列表 = 全部保持默认头像，这个最像真站。
-AVATARS: list[str] = []
+# 头像池：直接用本作品截图当头像（粉丝用游戏截图当头像很常见，也不像图库假脸）
+_POOL: list[str] = []
 
 
 def polish_profile(http: Http, cfg: dict) -> None:
-    """有的号会改一次头像（真人常见行为），默认不传。"""
-    if not AVATARS or random.random() > 0.25:
+    """每个新号都配一张头像，避免评论区出现一刀切的默认头像。"""
+    global _POOL
+    if not _POOL:
+        try:
+            from set_avatars import build_pool
+
+            _POOL = build_pool(cfg)
+        except Exception:
+            _POOL = []
+    if not _POOL:
         return
     try:
-        r = http.post("/api/auth/update-user", json_body={"image": random.choice(AVATARS)})
+        r = http.post("/api/auth/update-user", json_body={"image": random.choice(_POOL)})
         log(f"  头像 -> {r.status_code}")
     except Exception:
         pass

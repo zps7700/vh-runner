@@ -94,17 +94,19 @@ def pick_proxy(cfg: dict) -> str | None:
     return random.choice(lines) if lines else None
 
 
-XP_RE = __import__("re").compile(r"Lv\.\s*(\d+).{0,40}?累计\s*(\d+)\s*经验", __import__("re").S)
+XP_LV_RE = __import__("re").compile(r"社区等级[^0-9]{0,24}(\d+)")
+XP_NUM_RE = __import__("re").compile(r"累计[^0-9]{0,12}(\d{1,6})")
 
 
 def read_xp(http) -> tuple[int, int] | None:
     """读当前账号的 (等级, 经验)；页面读不到就 None。Lv.n 需要 50×n 经验。"""
     try:
         r = http.get("/dashboard/experience")
-        m = XP_RE.search(r.text)
-        if not m:
+        lv = XP_LV_RE.search(r.text)
+        xp = XP_NUM_RE.search(r.text)
+        if not lv or not xp:
             return None
-        return int(m.group(1)), int(m.group(2))
+        return int(lv.group(1)), int(xp.group(1))
     except Exception:
         return None
 

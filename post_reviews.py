@@ -127,6 +127,10 @@ def pick_review(cfg: dict) -> dict:
 
 
 def act_review(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
+    # 一个号只评一条，评过就不再评
+    if acc.get("reviewed"):
+        log(f"{acc['name']} 已经评过，跳过（同号只评一条）")
+        return True
     http = Http(cfg, tag="review", proxy=acc.get("proxy"))
     if not ensure_login(http, acc):
         logbook.write(kind="review", status="login-fail", note=acc["name"])
@@ -176,21 +180,6 @@ def act_review(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
         mark_text(content)
         acc["reviewed"] = True
         acc["review_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
-        # 评论的人一律顺手收藏（新规则）
-        try:
-            rr = http.post(f"/api/works/{wid}/favorite", json_body={})
-            if rr.status_code == 200:
-                acc["favorited"] = True
-                log(f"  收藏 -> {rr.status_code} {rr.text[:40]}")
-        except Exception as e:
-            log(f"  收藏失败：{e}")
-        # 评论的人里三成顺手点个赞，不是人人点
-        if random.random() < float(rcfg.get("like_ratio", 0.3)) and not acc.get("liked"):
-            try:
-                http.post(f"/api/works/{wid}/vote", json_body={"value": 1})
-                acc["liked"] = True
-            except Exception:
-                pass
     return ok
 
 
@@ -254,6 +243,16 @@ def act_like(cfg: dict, acc: dict, dry: bool, logbook: CsvLog) -> bool:
         ok = ensure_liked(http, cfg["work_id"])
         logbook.write(kind="like", status=200 if ok else 0, counted=1 if ok else 0,
                       total="", note=acc["name"])
+        # 点赞成功的人同步收藏（收藏是开关，收藏过就不再点）
+        if ok and not acc.get("favorited"):
+            try:
+                rr = http.post(f"/api/works/{cfg['work_id']}/favorite", json_body={})
+                if rr.status_code == 200 and "true" in rr.text:
+                    acc["favorited"] = True
+                    log(f"  同步收藏 -> {rr.status_code}")
+                time.sleep(random.uniform(2, 8))
+            except Exception as e:
+                log(f"  收藏失败：{e}")
         # 顺手给热评点个赞：真实用户点赞作品的同时也会点评论
         if random.random() < 0.6:
             try:

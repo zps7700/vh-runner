@@ -35,9 +35,9 @@ jobs:
             data/used_reviews.json
             data/commented.json
             data/counter.json
-          key: vhstate2-${{ github.run_id }}
+          key: vhstate3-${{ github.run_id }}
           restore-keys: |
-            vhstate2-
+            vhstate3-
 
       - name: merge seed accounts
         env:
@@ -92,4 +92,5 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$REPO/actions/workflows/vh-slice.yml/dispatches" \
             -d '{"ref":"main"}' && echo dispatched
+
 

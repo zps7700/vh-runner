@@ -3,6 +3,7 @@ name: vh-slice
 on:
   schedule:
     - cron: "7 20 * * *"
+    - cron: "17 */3 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -16,7 +17,7 @@ permissions:
 jobs:
   slice:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
 
@@ -119,17 +120,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          for i in $(seq 1 16); do
-            echo "=== slice $i $(date -u +%H:%M) ==="
-            python work_slice.py --minutes 26 || true
-            sleep 90
-          done
-          echo "=== handing over to next run ==="
+          echo "=== dispatching successor first (鎺掗槦闃叉柇閾? ==="
           curl -sS -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$REPO/actions/workflows/vh-slice.yml/dispatches" \
             -d '{"ref":"main"}' && echo dispatched
+          for i in $(seq 1 10); do
+            echo "=== slice $i $(date -u +%H:%M) ==="
+            python work_slice.py --minutes 26 || true
+            sleep 90
+          done
+          echo "=== slices done, successor already queued ==="
 
 
 

@@ -40,12 +40,22 @@ FALLBACK += [
 ]
 
 idx = 0
+taken = {r.get("avatar") for r in rows if r.get("avatar")}
 for r in rows:
     if r["name"] in mapping:
         url = mapping[r["name"]] or ""  # 映射里写空串 = 清空头像，保留“没挂头像”的真实用户
     else:
-        url = FALLBACK[idx % len(FALLBACK)]
-        idx += 1
+        # 跳过已被别人用的头像，避免两个号长得一样
+        for _ in range(len(FALLBACK)):
+            cand = FALLBACK[idx % len(FALLBACK)]
+            idx += 1
+            if cand not in taken:
+                url = cand
+                break
+        else:
+            url = FALLBACK[idx % len(FALLBACK)]
+            idx += 1
+        taken.add(url)
     h = Http(cfg, tag="avatar", proxy=r.get("proxy"))
     try:
         if not ensure_login(h, r):

@@ -14,6 +14,7 @@ wid = cfg["work_id"]
 STATE = os.path.join(DATA, "others_played.json")
 DAY = time.strftime("%Y-%m-%d")
 MAX_PER_DAY = 3
+XP_QUOTA = (cfg.get("xp_quota") or {})
 
 state = {"day": DAY, "count": {}}
 if os.path.exists(STATE):
@@ -108,7 +109,8 @@ for r in rows:
     if xp_now >= goal:
         log(f"{name}: 经验 {xp_now} 已到目标 {goal}，跳过")
         continue
-    need = MAX_PER_DAY - state["count"].get(name, 0)
+    quota = XP_QUOTA.get(name, MAX_PER_DAY)
+    need = quota - state["count"].get(name, 0)
     for _ in range(max(0, need)):
         if qi >= len(queue):
             break

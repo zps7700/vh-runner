@@ -50,6 +50,24 @@ for t in targets:
     row["name"] = me.get("name") or t["name"]
     row["avatar"] = me.get("image") or t["image"]
 
+# 只换头像（不动名字）：data/avatar_targets.json = {"名字": "图片url"}
+apath = Path("data/avatar_targets.json")
+if apath.exists():
+    av = json.load(open(apath, encoding="utf-8"))
+    for match, image in av.items():
+        row = next((r for r in rows if r.get("name") == match), None)
+        if not row:
+            print(f"跳过头像 {match}: 没这个账号")
+            continue
+        h = Http(cfg, tag="ava3", proxy=row.get("proxy"))
+        if not ensure_login(h, row):
+            print(f"{match}: 登录失败")
+            continue
+        resp = h.post("/api/auth/update-user", json_body={"image": image})
+        me = json_of(h.get("/api/auth/get-session")).get("user") or {}
+        print(f"{match} 头像 -> {resp.status_code} {me.get('image')}")
+        row["avatar"] = me.get("image") or image
+
 Path("data/accounts.jsonl").write_text(
     "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8"
 )

@@ -169,6 +169,8 @@ def worker_engage(cfg, logbook, deadline):
                 break
             acc = random.choice(rows)
             action = random.choices(["like", "review", "browse"], weights=[0.55, 0.25, 0.20])[0]
+            if action == "review" and daily_caps(cfg)[2] <= 0:
+                action = "like"
             if action == "review":
                 # 只让「站上还没评论过」的号去评，双保险：本地标记 + 线上名单
                 mine = commented_names()

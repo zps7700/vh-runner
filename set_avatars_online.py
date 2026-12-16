@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
-"""给账号换上网上的真实头像（不用游戏截图）。
+"""给账号设置头像（安全版：只用国内可访问的风景/猫狗图，绝不再用 randomuser/pravatar/dicebear 人脸库）。
 
-用法: python set_avatars_online.py [--reshuffle]
-按 data/avatars_online.json 的映射设置；没映射到的号从公共头像源里按序分配。
-设置后读 /api/auth/get-session 回显确认。
+规则:
+- data/avatar_targets.json 里有映射的号 -> 强制用映射值（空串=清空）
+- 没有映射但当前头像已经在安全池里 -> 不动它（幂等，避免每次跑都换脸）
+- 其余 -> 从安全池里按序分配一个没被占用的
+
+用法: python set_avatars_online.py
 """
-import argparse
 import json
 import os
 import time
@@ -13,65 +15,65 @@ import time
 from post_reviews import ensure_login, load_accounts
 from vh_lib import Http, json_of, load_config, log
 
-MAP_FILE = os.path.join("data", "avatars_online.json")
+TARGETS_FILE = os.path.join("data", "avatar_targets.json")
 
-AP = argparse.ArgumentParser()
-AP.add_argument("--reshuffle", action="store_true")
-a = AP.parse_args()
-
-cfg = load_config()
-
-
-def load_map():
-    if os.path.exists(MAP_FILE):
-        with open(MAP_FILE, encoding="utf-8") as f:
-            return json.load(f)
-    return {}
-
-
-mapping = load_map()
-rows = load_accounts()
-
-# 兜底池：pravatar 真人头像 + dicebear 插画头像，风格杂一点更像真人
-FALLBACK = [f"https://i.pravatar.cc/200?img={i}" for i in (8, 13, 21, 26, 30, 36, 45, 51, 58, 62, 66, 70)]
-FALLBACK += [
-    "https://api.dicebear.com/9.x/notionists/png?size=200&seed=naijiajun",
-    "https://api.dicebear.com/9.x/thumbs/png?size=200&seed=labi",
+SAFE_POOL = [
+    "https://picsum.photos/id/1015/240/240",
+    "https://picsum.photos/id/1018/240/240",
+    "https://picsum.photos/id/1011/240/240",
+    "https://picsum.photos/id/1003/240/240",
+    "https://picsum.photos/id/237/240/240",
+    "https://picsum.photos/id/40/240/240",
+    "https://picsum.photos/id/1039/240/240",
+    "https://picsum.photos/id/1024/240/240",
+    "https://picsum.photos/id/1043/240/240",
+    "https://picsum.photos/id/1062/240/240",
+    "https://picsum.photos/id/1074/240/240",
+    "https://picsum.photos/id/1025/240/240",
+    "https://picsum.photos/id/1016/240/240",
+    "https://picsum.photos/id/1019/240/240",
 ]
 
-idx = 0
+cfg = load_config()
+targets = {}
+if os.path.exists(TARGETS_FILE):
+    targets = json.load(open(TARGETS_FILE, encoding="utf-8"))
+
+rows = load_accounts()
 taken = {r.get("avatar") for r in rows if r.get("avatar")}
+pool_idx = 0
+
+
+def next_free() -> str:
+    global pool_idx
+    for _ in range(len(SAFE_POOL)):
+        cand = SAFE_POOL[pool_idx % len(SAFE_POOL)]
+        pool_idx += 1
+        if cand not in taken:
+            taken.add(cand)
+            return cand
+    cand = SAFE_POOL[pool_idx % len(SAFE_POOL)]
+    pool_idx += 1
+    return cand
+
+
 for r in rows:
-    if r["name"] in mapping:
-        url = mapping[r["name"]] or ""  # 映射里写空串 = 清空头像，保留“没挂头像”的真实用户
+    name = r["name"]
+    if name in targets:
+        url = targets[name] or ""
+    elif r.get("avatar") in SAFE_POOL:
+        continue  # 已经是安全头像，不动
     else:
-        # 跳过已被别人用的头像，避免两个号长得一样
-        for _ in range(len(FALLBACK)):
-            cand = FALLBACK[idx % len(FALLBACK)]
-            idx += 1
-            if cand not in taken:
-                url = cand
-                break
-        else:
-            url = FALLBACK[idx % len(FALLBACK)]
-            idx += 1
-        taken.add(url)
+        url = next_free()
     h = Http(cfg, tag="avatar", proxy=r.get("proxy"))
     try:
         if not ensure_login(h, r):
-            log(f"{r['name']}: 登录失败")
+            log(f"{name}: 登录失败")
             continue
         resp = h.post("/api/auth/update-user", json_body={"image": url})
         me = json_of(h.get("/api/auth/get-session")).get("user") or {}
         r["avatar"] = me.get("image")
-        log(f"{r['name']} -> {resp.status_code} {str(r['avatar'])[:90]}")
+        log(f"{name} -> {resp.status_code} {str(r['avatar'])[:80]}")
     except Exception as e:
-        log(f"{r['name']}: EXC {e}")
+        log(f"{name}: EXC {e}")
     time.sleep(1)
-
-# 回写 accounts.jsonl
-path = os.path.join("data", "accounts.jsonl")
-with open(path, "w", encoding="utf-8") as f:
-    for r in rows:
-        f.write(json.dumps(r, ensure_ascii=False) + "\n")
-log("accounts.jsonl 已更新")

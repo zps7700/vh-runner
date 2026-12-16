@@ -180,6 +180,12 @@ def worker_engage(cfg, logbook, deadline):
                 else:
                     acc = random.choice(fresh)
             if action == "like":
+                # 只挑「还没点过赞」的号，避免老号重复点被当成取消
+                fresh_like = [r for r in rows if not r.get("liked")]
+                if not fresh_like:
+                    time.sleep(120)
+                    continue
+                acc = random.choice(fresh_like)
                 if not bump("like", like_cap(cfg)):
                     break
             elif action == "review":

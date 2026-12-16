@@ -62,9 +62,6 @@ jobs:
           PY
           wc -l data/accounts.jsonl
 
-      - name: set avatars
-        run: python set_avatars_online.py --reshuffle || true
-
       - name: play others for xp
         run: python play_others.py || true
 
